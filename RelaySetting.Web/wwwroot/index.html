@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>继电保护整定计算平台 · 辐射状配电网</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="34" height="34">
+        <circle cx="16" cy="16" r="14" fill="none" stroke="#7db4ff" stroke-width="2"/>
+        <path d="M4 16h6l3-7 5 14 3-7h7" fill="none" stroke="#ffd166" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="brand-text">
+      <h1>继电保护整定计算平台</h1>
+      <p>辐射状配电网 · 对称分量短路电流 · 反时限级差配合 · 热稳定校核</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span id="netName" class="net-name" title="当前网络模型"></span>
+    <button id="btnSample" class="btn" type="button">载入正常示例</button>
+    <button id="btnConflict" class="btn btn-warn" type="button">载入冲突示例</button>
+    <button id="btnExport" class="btn" type="button" title="导出当前计算报告 JSON">导出报告</button>
+    <button id="btnCalc" class="btn btn-primary" type="button">▶ 开始整定计算</button>
+  </div>
+</header>
+
+<div id="banner" class="banner hidden" role="status"></div>
+
+<main class="layout">
+  <section class="card diagram-card">
+    <div class="card-hd">
+      <h2>电气单线图 <span class="hd-sub">点击元件录入参数 / 查看整定</span></h2>
+      <div class="diagram-tools">
+        <label class="chk"><input type="checkbox" id="toggleSc" checked> 短路电流标注</label>
+        <button id="zoomOut" class="icon-btn" type="button" title="缩小">−</button>
+        <span id="zoomLabel" class="zoom-label">100%</span>
+        <button id="zoomIn" class="icon-btn" type="button" title="放大">＋</button>
+        <button id="zoomFit" class="btn btn-mini" type="button">适配宽度</button>
+      </div>
+    </div>
+    <div id="diagramWrap" class="diagram-wrap">
+      <svg id="diagram" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="diagramHint" class="diagram-hint">正在载入示例网络…</div>
+    </div>
+    <div class="legend">
+      <span><i class="lg lg-src"></i>系统电源</span>
+      <span><i class="lg lg-bus"></i>母线</span>
+      <span><i class="lg lg-tr"></i>变压器</span>
+      <span><i class="lg lg-line"></i>线路/电缆</span>
+      <span><i class="lg lg-relay"></i>保护断路器(R)</span>
+      <span><i class="lg lg-shunt"></i>接地通路</span>
+      <span><i class="lg lg-load"></i>负荷</span>
+      <span class="legend-sep"></span>
+      <span><i class="pill-dot st-ok"></i>配合通过</span>
+      <span><i class="pill-dot st-fail"></i>配合/灵敏度失败</span>
+      <span><i class="pill-dot st-warn"></i>裕度警告</span>
+    </div>
+  </section>
+
+  <aside class="card inspector">
+    <div class="card-hd"><h2>参数录入 / 整定结果</h2></div>
+    <div id="inspectorBody" class="inspector-body">
+      <p class="muted">点击单线图中的<strong>母线、线路、变压器、负荷、接地装置或保护继电器</strong>，即可在此录入/修改参数。修改后点击右上角「开始整定计算」。</p>
+      <div class="inspector-tip">
+        <h3>计算流程</h3>
+        <ol>
+          <li>录入拓扑与元件参数（示例数据已虚构填入）</li>
+          <li>对称分量法计算各点三相 / 单相接地 max、min 短路电流</li>
+          <li>按最大负荷整定各级过流动作电流 Ip，校验灵敏系数</li>
+          <li>自末端向电源逐对求解反时限 TMS，保证 CTI 级差</li>
+          <li>校验设备热稳定 I²t；不满足时指出失败级别与原因</li>
+        </ol>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<section class="card tabs-card">
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="sc" type="button">短路电流表</button>
+    <button class="tab" data-tab="relay" type="button">保护整定表</button>
+    <button class="tab" data-tab="coord" type="button">配合校验 <span id="coordBadge" class="badge hidden">0</span></button>
+    <button class="tab" data-tab="tcc" type="button">时间-电流曲线</button>
+    <button class="tab" data-tab="formula" type="button">计算原理与公式</button>
+  </nav>
+
+  <div class="tab-panels">
+    <div class="tab-panel active" data-panel="sc">
+      <div class="table-wrap">
+        <table class="data-table" id="scTable">
+          <thead><tr>
+            <th>母线</th><th>电压 kV</th>
+            <th class="num">I₃ max (kA)</th><th class="num">I₃ min (kA)</th>
+            <th class="num">I₁g max (kA)</th><th class="num">I₁g min (kA)</th>
+            <th class="num">Z₁Σ (pu)</th><th class="num">Z₀Σ (pu)</th>
+          </tr></thead>
+          <tbody id="scBody"></tbody>
+        </table>
+      </div>
+      <p class="table-note">I₃=三相短路；I₁g=单相接地故障电流（3I₁，对称分量法）。max 对应最大运行方式（Ssc=2500MVA，c=1.05），min 对应最小运行方式（Ssc=800MVA，c=0.95）。点击行可定位单线图元件。</p>
+    </div>
+
+    <div class="tab-panel" data-panel="relay">
+      <div class="table-wrap">
+        <table class="data-table" id="relayTable">
+          <thead><tr>
+            <th>级别</th><th>保护装置</th><th>曲线</th>
+            <th class="num">TMS</th><th class="num">动作电流 Ip (A)</th>
+            <th class="num">计算负荷 (A)</th><th class="num">CT 变比</th>
+            <th class="num">灵敏系数</th><th class="num">速断建议 (A)</th><th>状态</th>
+          </tr></thead>
+          <tbody id="relayBody"></tbody>
+        </table>
+      </div>
+      <p class="table-note">Ip = K_rel·I_L,max（K_rel=1.25）并取变压器额定电流下限；TMS 为按配合级差自动求解的时间倍数（手定值标注「手动」）；速断按躲过支路末端最大三相短路整定。点击行可编辑该继电器。</p>
+    </div>
+
+    <div class="tab-panel" data-panel="coord">
+      <div id="coordSummary" class="coord-summary"></div>
+      <div id="issueList" class="issue-list"></div>
+      <div id="checkCards" class="check-cards"></div>
+    </div>
+
+    <div class="tab-panel" data-panel="tcc">
+      <div class="tcc-layout">
+        <div class="tcc-chart-wrap"><svg id="tccChart" xmlns="http://www.w3.org/2000/svg"></svg></div>
+        <div id="tccLegend" class="tcc-legend"></div>
+      </div>
+      <p class="table-note">双对数坐标：横轴为各继电器 CT 一次侧电流 (kA)，纵轴为动作时间 (s)。曲线为 IEC IDMT 反时限曲线（实线=自动 TMS，虚线=手动 TMS）；菱形/方形标记为各配合对在「下级出口最大短路电流」处的下级/上级工作点，连线表示同一配合对。</p>
+    </div>
+
+    <div class="tab-panel" data-panel="formula">
+      <div id="formulaList" class="formula-list"></div>
+    </div>
+  </div>
+</section>
+
+<footer class="footer">
+  演示系统 · 网络数据全部虚构 · 后端 C# / ASP.NET Core（对称分量 + 节点导纳零序网络 + IDMT 配合求解）· 前端原生 JavaScript + SVG 单线图
+</footer>
+
+<script src="js/api.js"></script>
+<script src="js/diagram.js"></script>
+<script src="js/tcc.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
