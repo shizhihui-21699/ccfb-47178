@@ -16,3 +16,13 @@ node_modules/
 __pycache__/
 .venv/
 venv/
+
+# .NET / build
+bin/
+obj/
+.vs/
+*.user
+
+# OS / logs
+.DS_Store
+*.log
